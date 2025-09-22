@@ -61,6 +61,7 @@ A giten található backend alkalmazásból (`backend` mappa) készítsen egy ko
 - Az alkalmazásnak ne legyen jogosultsága módosítani a saját fájljait
 
 A konténer image létrehozásával kapcsolatban az alábbi anyagok átolvasását ajánljuk (nem kötelező Docker-t használni, más technológiát is választhat):
+- https://www.docker.com/101-tutorial/
 - https://docs.docker.com/build/concepts/dockerfile/
 - https://docs.docker.com/reference/dockerfile/
 
