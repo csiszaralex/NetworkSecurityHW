@@ -32,18 +32,19 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PATH="/opt/venv/bin:$PATH"
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends libpq5 \
+    && apt-get install -y --no-install-recommends libpq5 curl \
     && rm -rf /var/lib/apt/lists/*
 
 # Create an unprivileged user and a writable home and tmp directory
 RUN groupadd -r appuser \
-    && useradd -r -g appuser -d /home/appuser -s /usr/sbin/nologin appuser \
+    && useradd -r -g appuser -d /home/appuser -s /bin/sh appuser \
     && mkdir -p /home/appuser \
     && chown -R appuser:appuser /home/appuser \
     && mkdir -p /tmp \
     && chmod 1777 /tmp
 
 WORKDIR /app
+COPY ./entrypoint.sh /app/entrypoint.sh
 
 # Copy the pre-built virtualenv and application
 COPY --from=builder /opt/venv /opt/venv
@@ -55,11 +56,13 @@ RUN chown -R root:root /app \
     && find /app -type d -exec chmod 0555 {} \; \
     && find /app -type f -exec chmod 0444 {} \; \
     && chmod -R a+rX /opt/venv
+RUN chmod +x /app/entrypoint.sh
 
 EXPOSE 5000
 
 # Drop privileges
 USER appuser:appuser
 
+ENTRYPOINT ["/app/entrypoint.sh"]
 # Run the Flask app
 CMD ["/opt/venv/bin/python", "/app/app.py"]
