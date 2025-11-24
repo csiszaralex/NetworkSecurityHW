@@ -28,9 +28,6 @@ cat <<EOF > /etc/iptables/rules.v4
 -A INPUT -i wg0 -j ACCEPT
 -A OUTPUT -o wg0 -j ACCEPT
 
-# Incoming
--A INPUT -p tcp --dport 22 -j ACCEPT
-
 # Outgoing
 -A OUTPUT -p udp --dport 53 -j ACCEPT
 -A OUTPUT -p tcp --dport 53 -j ACCEPT
@@ -60,4 +57,5 @@ EOF
 
 # 4. Apply rules
 netfilter-persistent reload
+systemctl restart docker
 echo "Firewall rules successfully updated and loaded."

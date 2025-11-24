@@ -72,7 +72,7 @@ PublicKey = XXX
 AllowedIPs = 10.100.0.2/32
 ```
 
-Ezt követően pedig módosítottam a `setup-firewall.sh`-t: Engedélyeztem a fent beállított 51820-as UDP portot, valamint a belső wg0 hálózaton minden forgalmat.
+Ezt követően pedig módosítottam a `setup-firewall.sh`-t: Engedélyeztem a fent beállított 51820-as UDP portot, valamint a belső wg0 hálózaton minden forgalmat, illetve kivettem a kívülről 22-es port beengedését.
 
 Majd beállítottam a saját gépemen is a wireguard-ot:
 
@@ -104,4 +104,115 @@ Az alábbi [képen](https://dnsviz.net/) látszik, hogy a DNSSEC rendben van:
 
 ### Step 4: Operációs rendszer
 
+#### SSH
+
+Módosítottam az `sudo nano /etc/ssh/sshd_config` filet, hogy az alábbiak benne legyenek:
+
+```
+# Root belépés tiltása
+PermitRootLogin no
+# Jelszavas belépés tiltása - kivéve PAM
+PasswordAuthentication no
+ChallengeResponseAuthentication no
+UsePAM yes
+# Üres jelszavak tiltása
+PermitEmptyPasswords no
+# X11 tiltás - grafikus alkalmazások ellen
+X11Forwarding no
+# Max próbálkozás bruteForce ellen
+MaxAuthTries 3
+```
+
+#### MFA
+
+Először telepítettem a szükséges csomagot:
+
+```sh
+sudo apt-get update
+sudo apt-get install -y libpam-google-authenticator
+```
+
+Ezt követően futattam a `google-authenticator` parancsot.
+
+Miután beállítottam a belépést, azt is beállítottam, hogy a sudo-hoz is key kelljen. Ehhez a `sudo nano /etc/pam.d/sudo` fileba írtam bele a `auth required pam_google_authenticator.so` sort.
+
+#### Webes jogok minimalizálása
+
+A következő fájlokra tettem szigorúbb jogokat:
+
+```sh
+# Certs
+chmod 700 nginx/ssl
+chmod 600 nginx/ssl/*.key
+chmod 644 nginx/ssl/*.crt
+# Configs
+chmod 644 nginx/conf.d/*.conf
+chmod 644 docker-compose.yml
+# Files and folders
+find frontend -type d -exec chmod 755 {} \;
+find frontend -type f -exec chmod 644 {} \;
+# httpasswd
+chmod 600 nginx/auth/.htpasswd
+```
+
+#### Automatikus biztonsági frissítések
+
+Választott módszernek azt választottam, hogy a biztonsági frissítések automatikusan telepítve legyenek.
+
+Ehhez először telepítettem a szükséges csomagokat:
+
+```sh
+sudo apt-get install -y unattended-upgrades apt-listchanges
+```
+
+Majd futtattam a konfigurációt: `sudo dpkg-reconfigure -plow unattended-upgrades`
+
+### Step 5: Behatolásdetektálás
+
+A feladathoz a `suricata`-t választottam. A csomagok telepítésével kezdtem:
+
+```sh
+sudo apt-get update
+sudo apt-get install -y suricata
+```
+
+Ezt követően beleírtam a `/etc/suricata/rules/local.rules` fileba a következőt:
+
+```sh
+# --- ICMP PING (Bárhonnan a belső háló felé) ---
+alert icmp any any -> any any (msg:"ICMPv4 PING Detect"; itype:8; sid:1000001; rev:2; classtype:icmp-event;)
+alert icmpv6 any any -> any any (msg:"ICMPv6 PING Detect"; itype:128; sid:1000004; rev:1; classtype:icmp-event;)
+
+# --- WEB ATTACK (/etc/passwd) ---
+alert tcp any any -> any 80 (msg:"WEB-ATTACK /etc/passwd kiserlet"; content:"/etc/passwd"; nocase; sid:1000002; rev:1; classtype:web-application-attack;)
+
+# --- WEB ATTACK (SQL Injection) ---
+alert tcp any any -> any 80 (msg:"WEB-ATTACK SQL Injection kiserlet"; content:"UNION"; nocase; content:"SELECT"; nocase; distance:0; sid:1000003; rev:2; classtype:web-application-attack;)
+```
+
+Mentést követően pedig a `sudo suricata -S /etc/suricata/rules/local.rules -i eth0` paranccsal frissítettem a szabályrendszert.
+
+#### Teszt adatok generálása
+
+Egy terminálban fittattam a `sudo tail -f /var/log/suricata/fast.log` parancsot, hogy lássam a logok alakulását.
+
+##### Ping
+
+A `ping 152.66.211.101` parancsot futtatva a csak Request Time Out-ot kaptam, mivel a tűzfal megszűri ezeket a kéréseket.
+
+##### Web
+
+A `curl "http://152.66.211.101/index.php?user=../../../../etc/passwd"` parancsot futtattam a következő szabály tesztelésére. Ekkor ez a sor kerólt a log-ba:
+
+```
+11/23/2025-23:23:07.728193  [**] [1:1000002:1] WEB-ATTACK /etc/passwd kiserlet [**] [Classification: Web Application Attack] [Priority: 1] {TCP} 185.6.158.138:11632 -> 152.66.211.101:80
+```
+
+##### SQL Injection
+
+A `curl "curl "http://152.66.211.101/search?q=UNION%20SELECT"` parancsot futtattam a következő szabály tesztelésére. Ekkor ez a sor kerólt a log-ba:
+
+```
+11/23/2025-23:28:28.802289  [**] [1:1000003:2] WEB-ATTACK SQL Injection kiserlet [**] [Classification: Web Application Attack] [Priority: 1] {TCP} 185.6.158.138:11650 -> 152.66.211.101:80
+```
 
