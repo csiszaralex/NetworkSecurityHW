@@ -110,3 +110,35 @@ A `frontend_net` hálózaton csak a backend és az nginx, a `backend_db_net` há
 Így elértem azt, hogy minden komponens csak a lehető legkevesebb másik komponenst érje el.
 
 Emellett így is elérhető maradt az oldal, azaz nem okozott fennakadást.
+
+### Hálózati szeparáció ellenőrzése - ÚJ
+
+A szeparáció helyességét úgy ellenőriztem, hogy beléptem az egyes konténerekbe, és megpróbáltam megpingelni (elérni) a többi szolgáltatást. Az elvárt működés az, hogy csak a saját hálózatukon lévő szolgáltatásokat lássák ("Ping OK"), az idegeneket pedig ne tudják feloldani ("Bad address" vagy "Name or service not known").
+
+#### 1. Teszt: Nginx (Reverse Proxy) izolációja
+
+```sh
+docker exec -it net-sec-homework-2025-nginx-1 sh
+
+# Ping a Backend felé -> SIKER (Elvárt)
+ping -c 2 backend
+
+# Ping a Redis felé -> HIBA (Elvárt - Nem látja)
+ping -c 2 redis
+
+# Ping a Postgres felé -> HIBA (Elvárt - Nem látja)
+ping -c 2 postgres
+```
+
+A tesztek az elvártak szerint mentek, azaz az nginx csak a backendet tudta pingelni.
+
+#### 2. Teszt: Adatbázisok szeparációja
+
+```sh
+docker exec -it net-sec-homework-2025-postgres-1 sh
+
+# Ping a Redis felé -> HIBA (Elvárt - Külön hálózat)
+ping redis
+```
+
+A teszt alapján a postgres nem érte el a redist.

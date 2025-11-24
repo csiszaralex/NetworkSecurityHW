@@ -1,3 +1,4 @@
 .env
 secrets/
 ssl
+nginx/auth/.htpasswd
