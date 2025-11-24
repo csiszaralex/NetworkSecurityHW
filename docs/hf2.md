@@ -98,6 +98,8 @@ Mivel az enyém a `csalex.dev`, amely cloudflare-re van bekötve, így ezt konfi
 
 Bár a domaint a cloudflare kezeli, de a porkbun oldalon vannak regisztrálva, így először a cloudflaren engedélyeztem a DNSSEC-et, ami megadta a `keyTag`, a `alg`, a `digestType` és a `digest` értékeket. Ezek után átmentem a porkbun oldalra, ahol szintén megkerestem a DNSSEC beállításokat és bevittem ezeket az adatokat.
 
+A HTTPS kapcsolat biztosításához a Cloudflare Origin CA által generált tanúsítványokat használtam (Universal SSL Full Strict módban), amelyeket felmásoltam a szerverre és beállítottam az Nginx konfigurációjában a korábbi önaláírt/ideiglenes tanúsítványok helyett.
+
 Az alábbi [képen](https://dnsviz.net/) látszik, hogy a DNSSEC rendben van:
 
 ![csalex.dev](./csalex.dev.png)
@@ -134,7 +136,7 @@ sudo apt-get install -y libpam-google-authenticator
 
 Ezt követően futattam a `google-authenticator` parancsot.
 
-Miután beállítottam a belépést, azt is beállítottam, hogy a sudo-hoz is key kelljen. Ehhez a `sudo nano /etc/pam.d/sudo` fileba írtam bele a `auth required pam_google_authenticator.so` sort.
+Miután beállítottam a belépést, azt is beállítottam, hogy a sudo használatához is MFA kód (token) és jelszó szükséges legyen. Ehhez a `sudo nano /etc/pam.d/sudo` fileba írtam bele a `auth required pam_google_authenticator.so` sort.
 
 #### Webes jogok minimalizálása
 
@@ -152,7 +154,7 @@ chmod 644 docker-compose.yml
 find frontend -type d -exec chmod 755 {} \;
 find frontend -type f -exec chmod 644 {} \;
 # httpasswd
-chmod 600 nginx/auth/.htpasswd
+chmod 644 nginx/auth/.htpasswd
 ```
 
 #### Automatikus biztonsági frissítések
@@ -192,6 +194,8 @@ alert tcp any any -> any 80 (msg:"WEB-ATTACK SQL Injection kiserlet"; content:"U
 
 Mentést követően pedig a `sudo suricata -S /etc/suricata/rules/local.rules -i eth0` paranccsal frissítettem a szabályrendszert.
 
+Mivel a szolgáltatás virtuális környezetben fut, a hálózati kártya checksum offloading funkciója miatt a Suricata hibásnak érzékelheti a csomagokat. Ennek elkerülésére a `/etc/suricata/suricata.yaml` fájlban kikapcsoltam az ellenőrzést: `checksum-validation: no`.
+
 #### Teszt adatok generálása
 
 Egy terminálban fittattam a `sudo tail -f /var/log/suricata/fast.log` parancsot, hogy lássam a logok alakulását.
@@ -210,7 +214,7 @@ A `curl "http://152.66.211.101/index.php?user=../../../../etc/passwd"` parancsot
 
 ##### SQL Injection
 
-A `curl "curl "http://152.66.211.101/search?q=UNION%20SELECT"` parancsot futtattam a következő szabály tesztelésére. Ekkor ez a sor kerólt a log-ba:
+A `curl "http://152.66.211.101/search?q=UNION%20SELECT"` parancsot futtattam a következő szabály tesztelésére. Ekkor ez a sor kerólt a log-ba:
 
 ```
 11/23/2025-23:28:28.802289  [**] [1:1000003:2] WEB-ATTACK SQL Injection kiserlet [**] [Classification: Web Application Attack] [Priority: 1] {TCP} 185.6.158.138:11650 -> 152.66.211.101:80
